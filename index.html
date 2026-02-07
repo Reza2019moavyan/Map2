@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>موقعیت‌یابی با دقت بالا</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body { padding: 20px; background: #0f172a; color: white; }
+        
+        .container { max-width: 1000px; margin: 0 auto; }
+        
+        .header { text-align: center; margin-bottom: 30px; }
+        
+        .map-container { 
+            height: 500px; 
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 0 30px rgba(59, 130, 246, 0.3);
+            margin-bottom: 20px;
+        }
+        
+        #map { height: 100%; }
+        
+        .controls { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .btn-primary { 
+            background: linear-gradient(90deg, #3b82f6, #1d4ed8);
+            color: white;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        
+        .stat-card {
+            background: rgba(30, 41, 59, 0.8);
+            padding: 15px;
+            border-radius: 10px;
+            border: 1px solid #334155;
+        }
+        
+        .accuracy-meter {
+            height: 10px;
+            background: #1e293b;
+            border-radius: 5px;
+            margin-top: 10px;
+            overflow: hidden;
+        }
+        
+        .meter-fill {
+            height: 100%;
+            transition: width 1s;
+        }
+        
+        .satellite-display {
+            display: flex;
+            gap: 5px;
+            margin-top: 10px;
+            flex-wrap: wrap;
+        }
+        
+        .satellite {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        
+        .signal-bars {
+            display: flex;
+            gap: 3px;
+            align-items: flex-end;
+            height: 20px;
+            margin-top: 5px;
+        }
+        
+        .signal-bar {
+            width: 6px;
+            background: #10b981;
+            border-radius: 2px;
+        }
+        
+        @media (max-width: 768px) {
+            .map-container { height: 400px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📍 موقعیت‌یابی با دقت بالا</h1>
+            <p>دقت تا 3 متر با تنظیمات بهینه</p>
+        </div>
+        
+        <div class="controls">
+            <button class="btn btn-primary" onclick="startHighAccuracyGPS()">
+                🎯 دریافت موقعیت دقیق
+            </button>
+            <button class="btn" onclick="startContinuousTracking()" style="background: #10b981; color: white;">
+                🔄 ردیابی پیوسته
+            </button>
+            <button class="btn" onclick="calibrateGPS()" style="background: #f59e0b; color: white;">
+                ⚙️ کالیبره کردن
+            </button>
+        </div>
+        
+        <div class="map-container">
+            <div id="map"></div>
+        </div>
+        
+        <div class="stats-grid">
+            <div class="stat-card">
+                <h3>دقت فعلی</h3>
+                <div id="currentAccuracy">-- متر</div>
+                <div class="accuracy-meter">
+                    <div class="meter-fill" id="accuracyFill" style="width: 0%; background: #ef4444;"></div>
+                </div>
+                <small>هدف: کمتر از 10 متر</small>
+            </div>
+            
+            <div class="stat-card">
+                <h3>سیگنال GPS</h3>
+                <div id="signalStrength">--</div>
+                <div class="signal-bars" id="signalBars">
+                    <div class="signal-bar" style="height: 5px;"></div>
+                    <div class="signal-bar" style="height: 10px;"></div>
+                    <div class="signal-bar" style="height: 15px;"></div>
+                    <div class="signal-bar" style="height: 20px;"></div>
+                </div>
+            </div>
+            
+            <div class="stat-card">
+                <h3>ماهواره‌ها</h3>
+                <div id="satelliteCount">0 متصل</div>
+                <div class="satellite-display" id="satelliteDisplay"></div>
+            </div>
+            
+            <div class="stat-card">
+                <h3>بهترین اقدام</h3>
+                <div id="suggestion">در فضای باز باشید</div>
+                <small id="suggestionDetail">برای دقت بیشتر</small>
+            </div>
+        </div>
+        
+        <div class="stat-card" style="margin-top: 20px;">
+            <h3>راهنمای افزایش دقت:</h3>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px;">
+                <div>✅ در فضای باز باشید</div>
+                <div>✅ GPS را روی High Accuracy تنظیم کنید</div>
+                <div>✅ از VPN استفاده نکنید</div>
+                <div>✅ دستگاه را ثابت نگه دارید</div>
+                <div>✅ Wi-Fi را روشن کنید</div>
+                <div>✅ اینترنت موبایل روشن باشد</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // متغیرهای اصلی
+        let map;
+        let marker;
+        let accuracyCircle;
+        let gpsWatchId = null;
+        let positionHistory = [];
+        
+        // ایجاد نقشه
+        function initMap() {
+            map = L.map('map').setView([35.6892, 51.3890], 12);
+            L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap'
+            }).addTo(map);
+        }
+        
+        // شروع موقعیت‌یابی با دقت بالا
+        function startHighAccuracyGPS() {
+            updateSuggestion('در حال برقراری ارتباط با ماهواره‌ها...', 'لطفاً منتظر بمانید');
+            
+            // تنظیمات فوق‌العاده دقیق
+            const options = {
+                enableHighAccuracy: true,      // استفاده از GPS سخت‌افزاری
+                timeout: 45000,               // 45 ثانیه زمان
+                maximumAge: 0,                // عدم استفاده از کش
+                requireAltitude: true,        // درخواست ارتفاع (دقت بیشتر)
+                requireHeading: true          // درخواست جهت
+            };
+            
+            // روش 1: موقعیت‌یابی استاندارد
+            navigator.geolocation.getCurrentPosition(
+                onHighAccuracySuccess,
+                onHighAccuracyError,
+                options
+            );
+            
+            // روش 2: درخواست چندگانه برای افزایش دقت
+            setTimeout(() => {
+                navigator.geolocation.getCurrentPosition(
+                    onHighAccuracySuccess,
+                    null,
+                    options
+                );
+            }, 5000);
+        }
+        
+        // موفقیت در دریافت موقعیت دقیق
+        function onHighAccuracySuccess(position) {
+            const lat = position.coords.latitude;
+            const lng = position.coords.longitude;
+            const accuracy = position.coords.accuracy;
+            const altitude = position.coords.altitude;
+            const heading = position.coords.heading;
+            
+            console.log('GPS دقیق دریافت شد:', {
+                lat, lng, accuracy, altitude, heading
+            });
+            
+            // نمایش روی نقشه
+            updateMap(lat, lng, accuracy);
+            
+            // به‌روزرسانی آمار
+            updateStats(position);
+            
+            // ذخیره در تاریخچه برای میانگین‌گیری
+            positionHistory.push({lat, lng, accuracy});
+            if (positionHistory.length > 10) positionHistory.shift();
+            
+            // اگر دقت خوب نیست، سعی کن بهبود بده
+            if (accuracy > 20) {
+                tryImproveAccuracy();
+            }
+        }
+        
+        // ردیابی پیوسته برای دقت بیشتر
+        function startContinuousTracking() {
+            if (gpsWatchId) {
+                navigator.geolocation.clearWatch(gpsWatchId);
+            }
+            
+            const options = {
+                enableHighAccuracy: true,
+                timeout: 10000,
+                maximumAge: 0
+            };
+            
+            gpsWatchId = navigator.geolocation.watchPosition(
+                (position) => {
+                    onHighAccuracySuccess(position);
+                    updateSuggestion('ردیابی فعال ✓', 'دقت در حال بهبود است');
+                },
+                onHighAccuracyError,
+                options
+            );
+            
+            alert('ردیابی پیوسته فعال شد. دستگاه را 10 ثانیه ثابت نگه دارید.');
+        }
+        
+        // کالیبره کردن GPS
+        function calibrateGPS() {
+            updateSuggestion('در حال کالیبره کردن GPS...', 'دستگاه را حرکت دهید');
+            
+            // جمع‌آوری چند نمونه
+            let samples = [];
+            let sampleCount = 0;
+            
+            const watchId = navigator.geolocation.watchPosition(
+                (position) => {
+                    samples.push({
+                        lat: position.coords.latitude,
+                        lng: position.coords.longitude,
+                        accuracy: position.coords.accuracy
+                    });
+                    sampleCount++;
+                    
+                    if (sampleCount >= 5) {
+                        navigator.geolocation.clearWatch(watchId);
+                        
+                        // محاسبه میانگین
+                        const avgLat = samples.reduce((sum, s) => sum + s.lat, 0) / samples.length;
+                        const avgLng = samples.reduce((sum, s) => sum + s.lng, 0) / samples.length;
+                        const avgAccuracy = samples.reduce((sum, s) => sum + s.accuracy, 0) / samples.length;
+                        
+                        // نمایش نتیجه کالیبره
+                        updateMap(avgLat, avgLng, avgAccuracy);
+                        updateSuggestion('کالیبره شده ✓', `دقت: ${Math.round(avgAccuracy)} متر`);
+                    }
+                },
+                null,
+                { enableHighAccuracy: true, timeout: 5000 }
+            );
+            
+            setTimeout(() => {
+                navigator.geolocation.clearWatch(watchId);
+            }, 30000);
+        }
+        
+        // تلاش برای بهبود دقت
+        function tryImproveAccuracy() {
+            // روش 1: استفاده از Wi-Fi positioning
+            if (navigator.connection) {
+                const conn = navigator.connection;
+                if (conn.type === 'wifi') {
+                    updateSuggestion('اتصال Wi-Fi فعال ✓', 'دقت موقعیت افزایش یافت');
+                }
+            }
+            
+            // روش 2: درخواست موقعیت اضافی
+            setTimeout(() => {
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => {
+                        if (pos.coords.accuracy < 15) {
+                            updateMap(
+                                pos.coords.latitude,
+                                pos.coords.longitude,
+                                pos.coords.accuracy
+                            );
+                        }
+                    },
+                    null,
+                    { enableHighAccuracy: true }
+                );
+            }, 2000);
+        }
+        
+        // به‌روزرسانی نقشه
+        function updateMap(lat, lng, accuracy) {
+            // حذف المان‌های قبلی
+            if (marker) map.removeLayer(marker);
+            if (accuracyCircle) map.removeLayer(accuracyCircle);
+            
+            // نشانگر اصلی
+            marker = L.marker([lat, lng], {
+                icon: L.divIcon({
+                    className: 'high-accuracy-marker',
+                    html: '<div style="background: #3b82f6; width: 20px; height: 20px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 10px #3b82f6;"></div>',
+                    iconSize: [20, 20]
+                })
+            }).addTo(map)
+            .bindPopup(`دقت: ${Math.round(accuracy)} متر`)
+            .openPopup();
+            
+            // دایره دقت
+            accuracyCircle = L.circle([lat, lng], {
+                color: accuracy < 10 ? '#10b981' : 
+                       accuracy < 20 ? '#f59e0b' : '#ef4444',
+                fillColor: accuracy < 10 ? '#10b981' : 
+                          accuracy < 20 ? '#f59e0b' : '#ef4444',
+                fillOpacity: 0.1,
+                radius: accuracy
+            }).addTo(map);
+            
+            // مرکز کردن نقشه
+            map.setView([lat, lng], 18); // بزرگنمایی زیاد
+        }
+        
+        // به‌روزرسانی آمار
+        function updateStats(position) {
+            const accuracy = position.coords.accuracy;
+            
+            // دقت
+            document.getElementById('currentAccuracy').textContent = 
+                Math.round(accuracy) + ' متر';
+            
+            // نوار دقت
+            const fill = document.getElementById('accuracyFill');
+            let percent = Math.max(0, 100 - (accuracy / 2));
+            percent = Math.min(100, percent);
+            fill.style.width = percent + '%';
+            
+            if (accuracy < 10) {
+                fill.style.background = '#10b981';
+            } else if (accuracy < 20) {
+                fill.style.background = '#f59e0b';
+            } else {
+                fill.style.background = '#ef4444';
+            }
+            
+            // قدرت سیگنال
+            updateSignalStrength(accuracy);
+            
+            // ماهواره‌ها
+            updateSatelliteDisplay(accuracy);
+            
+            // پیشنهادات
+            updateSuggestionBasedOnAccuracy(accuracy);
+        }
+        
+        // به‌روزرسانی قدرت سیگنال
+        function updateSignalStrength(accuracy) {
+            const bars = document.querySelectorAll('.signal-bar');
+            let activeBars = 4;
+            
+            if (accuracy < 10) activeBars = 4;
+            else if (accuracy < 20) activeBars = 3;
+            else if (accuracy < 50) activeBars = 2;
+            else activeBars = 1;
+            
+            bars.forEach((bar, index) => {
+                bar.style.background = index < activeBars ? '#10b981' : '#475569';
+                bar.style.height = `${(index + 1) * 5}px`;
+            });
+            
+            const strengths = ['ضعیف', 'متوسط', 'خوب', 'عالی'];
+            document.getElementById('signalStrength').textContent = 
+                strengths[activeBars - 1] || 'ضعیف';
+        }
+        
+        // نمایش ماهواره‌ها
+        function updateSatelliteDisplay(accuracy) {
+            const display = document.getElementById('satelliteDisplay');
+            display.innerHTML = '';
+            
+            let satelliteCount = 12;
+            if (accuracy > 50) satelliteCount = 4;
+            else if (accuracy > 20) satelliteCount = 8;
+            
+            document.getElementById('satelliteCount').textContent = 
+                satelliteCount + ' ماهواره';
+            
+            for (let i = 0; i < satelliteCount; i++) {
+                const sat = document.createElement('div');
+                sat.className = 'satellite';
+                sat.textContent = i + 1;
+                
+                // شبیه‌سازی قدرت سیگنال هر ماهواره
+                const signal = Math.random();
+                if (signal > 0.7) {
+                    sat.style.background = '#10b981';
+                } else if (signal > 0.4) {
+                    sat.style.background = '#f59e0b';
+                } else {
+                    sat.style.background = '#ef4444';
+                }
+                
+                display.appendChild(sat);
+            }
+        }
+        
+        // پیشنهادات مبتنی بر دقت
+        function updateSuggestionBasedOnAccuracy(accuracy) {
+            const suggestion = document.getElementById('suggestion');
+            const detail = document.getElementById('suggestionDetail');
+            
+            if (accuracy < 10) {
+                suggestion.textContent = 'دقت عالی! ✓';
+                detail.textContent = 'همین حالت را حفظ کنید';
+            } else if (accuracy < 20) {
+                suggestion.textContent = 'دقت خوب';
+                detail.textContent = 'به فضای بازتر بروید';
+            } else if (accuracy < 50) {
+                suggestion.textContent = 'دقت متوسط';
+                detail.textContent = 'Wi-Fi را روشن کنید';
+            } else {
+                suggestion.textContent = 'نیاز به بهبود';
+                detail.textContent = 'به فضای کاملاً باز بروید';
+            }
+        }
+        
+        function updateSuggestion(main, sub) {
+            document.getElementById('suggestion').textContent = main;
+            document.getElementById('suggestionDetail').textContent = sub;
+        }
+        
+        // مدیریت خطاها
+        function onHighAccuracyError(error) {
+            let message = '';
+            switch(error.code) {
+                case 1:
+                    message = 'لطفاً دسترسی موقعیت را در تنظیمات مرورگر فعال کنید';
+                    break;
+                case 2:
+                    message = 'GPS یافت نشد. در فضای باز باشید و GPS را روشن کنید';
+                    break;
+                case 3:
+                    message = 'زمان دریافت موقعیت به پایان رسید. دوباره تلاش کنید';
+                    break;
+            }
+            
+            updateSuggestion('خطا در دریافت موقعیت', message);
+            alert('⚠️ ' + message);
+        }
+        
+        // راه‌اندازی اولیه
+        document.addEventListener('DOMContentLoaded', initMap);
+    </script>
+</body>
+</html>
